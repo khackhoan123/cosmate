@@ -1,0 +1,439 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Inter first: full Vietnamese coverage. M PLUS for optional display via font-display. */
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol";
+  --font-display: "M PLUS Rounded 1c", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-cosmate-pink: var(--cosmate-pink);
+  --color-cosmate-success: var(--cosmate-success);
+  --color-cosmate-warning: var(--cosmate-warning);
+  --color-cosmate-info: var(--cosmate-info);
+  --color-cosmate-ink: var(--cosmate-ink);
+  --color-cosmate-lavender: var(--cosmate-lavender);
+  --color-cosmate-lavender-border: var(--cosmate-lavender-border);
+  --color-cosmate-lavender-surface: var(--cosmate-lavender-surface);
+  --color-cosmate-lavender-surface-alt: var(--cosmate-lavender-surface-alt);
+  --color-cosmate-lavender-muted: var(--cosmate-lavender-muted);
+  --color-cosmate-lavender-hover-border: var(--cosmate-lavender-hover-border);
+  --color-cosmate-mauve: var(--cosmate-mauve);
+  --color-cosmate-text-soft: var(--cosmate-text-soft);
+  --color-cosmate-page: var(--cosmate-page);
+  --color-cosmate-selection-bg: var(--cosmate-selection-bg);
+  --color-cosmate-selection-fg: var(--cosmate-selection-fg);
+  --color-cosmate-star: var(--cosmate-star);
+  --color-cosmate-icon-dim: var(--cosmate-icon-dim);
+  --color-cosmate-soft-pink: var(--cosmate-soft-pink);
+  --color-cosmate-surface-accent: var(--cosmate-surface-accent);
+  --color-cosmate-surface-warm: var(--cosmate-surface-warm);
+  --color-wallet-from: var(--wallet-from);
+  --color-wallet-via: var(--wallet-via);
+  --color-wallet-to: var(--wallet-to);
+  --color-cosmate-rose-tag-bg: var(--cosmate-rose-tag-bg);
+  --color-cosmate-rose-tag-text: var(--cosmate-rose-tag-text);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.239 0.032 267.364);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.239 0.032 267.364);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.239 0.032 267.364);
+  /* Brand ≈ #7C3AED */
+  --primary: oklch(0.524 0.272 284.76);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.968 0.007 247.896);
+  --secondary-foreground: oklch(0.208 0.042 265.755);
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.548 0.022 261.538);
+  --accent: oklch(0.968 0.007 247.896);
+  --accent-foreground: oklch(0.208 0.042 265.755);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0.01 259.774);
+  --input: oklch(0.922 0.01 259.774);
+  --ring: oklch(0.524 0.272 284.76);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.984 0.003 247.858);
+  --sidebar-foreground: oklch(0.129 0.042 264.695);
+  --sidebar-primary: oklch(0.208 0.042 265.755);
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-accent: oklch(0.968 0.007 247.896);
+  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
+  --sidebar-border: oklch(0.929 0.013 255.508);
+  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --cosmate-pink: oklch(0.633 0.243 359.52);
+  --cosmate-success: oklch(0.696 0.17 162.48);
+  --cosmate-warning: oklch(0.769 0.188 70.08);
+  --cosmate-info: oklch(0.561 0.214 259.815);
+  --cosmate-ink: oklch(0.343 0.076 294.93);
+  --cosmate-lavender: oklch(0.765 0.116 294.93);
+  --cosmate-lavender-border: oklch(0.939 0.032 294.93);
+  --cosmate-lavender-surface: oklch(0.966 0.025 294.93);
+  --cosmate-lavender-surface-alt: oklch(0.972 0.022 294.93);
+  --cosmate-lavender-muted: oklch(0.694 0.057 294.93);
+  --cosmate-lavender-hover-border: oklch(0.864 0.067 294.93);
+  --cosmate-mauve: oklch(0.489 0.078 309.782);
+  --cosmate-text-soft: oklch(0.619 0.078 309.782);
+  --cosmate-page: oklch(0.983 0.005 259.774);
+  --cosmate-selection-bg: oklch(0.93 0.055 356.079);
+  --cosmate-selection-fg: oklch(0.343 0.076 294.93);
+  --cosmate-star: oklch(0.836 0.164 91.936);
+  --cosmate-icon-dim: oklch(0.838 0.032 294.93);
+  --cosmate-soft-pink: oklch(0.903 0.042 356.079);
+  --cosmate-surface-accent: oklch(0.965 0.03 294.93);
+  --cosmate-surface-warm: oklch(0.948 0.042 356.079);
+  --wallet-from: oklch(0.986 0.018 356.079);
+  --wallet-via: oklch(0.97 0.025 294.93);
+  --wallet-to: oklch(0.96 0.04 259.774);
+  --cosmate-rose-tag-bg: oklch(0.966 0.035 356.079);
+  --cosmate-rose-tag-text: oklch(0.66 0.12 356.079);
+  /* Soft shop / checkout vertical gradient */
+  --gradient-shop-page: linear-gradient(
+    180deg,
+    oklch(0.955 0.045 356.079) 0%,
+    oklch(0.978 0.028 342) 40%,
+    oklch(0.986 0.012 260) 100%
+  );
+  --gradient-chat-mine: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--cosmate-pink) 88%, var(--foreground)) 0%,
+    var(--cosmate-pink) 100%
+  );
+  --gradient-auth-page: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--primary) 22%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 25%, var(--background)) 100%
+  );
+  --gradient-confirm-btn: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 55%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 50%, var(--background)) 100%
+  );
+  --gradient-confirm-btn-hover: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 70%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 65%, var(--background)) 100%
+  );
+}
+
+.dark {
+  --background: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.984 0.003 247.858);
+  --card: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.984 0.003 247.858);
+  --popover: oklch(0.208 0.042 265.755);
+  --popover-foreground: oklch(0.984 0.003 247.858);
+  --primary: oklch(0.929 0.013 255.508);
+  --primary-foreground: oklch(0.208 0.042 265.755);
+  --secondary: oklch(0.279 0.041 260.031);
+  --secondary-foreground: oklch(0.984 0.003 247.858);
+  --muted: oklch(0.279 0.041 260.031);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+  --accent: oklch(0.279 0.041 260.031);
+  --accent-foreground: oklch(0.984 0.003 247.858);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.551 0.027 264.364);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.208 0.042 265.755);
+  --sidebar-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-accent: oklch(0.279 0.041 260.031);
+  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --cosmate-pink: oklch(0.72 0.18 359.52);
+  --cosmate-success: oklch(0.72 0.14 162.48);
+  --cosmate-warning: oklch(0.82 0.14 70.08);
+  --cosmate-info: oklch(0.7 0.12 259.815);
+  --cosmate-ink: oklch(0.9 0.04 294.93);
+  --cosmate-lavender: oklch(0.78 0.1 294.93);
+  --cosmate-lavender-border: oklch(0.35 0.04 294.93);
+  --cosmate-lavender-surface: oklch(0.28 0.04 294.93);
+  --cosmate-lavender-surface-alt: oklch(0.31 0.04 294.93);
+  --cosmate-lavender-muted: oklch(0.72 0.05 294.93);
+  --cosmate-lavender-hover-border: oklch(0.48 0.08 294.93);
+  --cosmate-mauve: oklch(0.78 0.06 309.782);
+  --cosmate-text-soft: oklch(0.75 0.06 309.782);
+  --cosmate-page: oklch(0.2 0.02 264.695);
+  --cosmate-selection-bg: oklch(0.35 0.08 356.079);
+  --cosmate-selection-fg: oklch(0.95 0.02 294.93);
+  --cosmate-star: oklch(0.88 0.14 91.936);
+  --cosmate-icon-dim: oklch(0.55 0.03 294.93);
+  --cosmate-soft-pink: oklch(0.4 0.06 356.079);
+  --cosmate-surface-accent: oklch(0.26 0.04 294.93);
+  --cosmate-surface-warm: oklch(0.32 0.06 356.079);
+  --wallet-from: oklch(0.24 0.04 356.079);
+  --wallet-via: oklch(0.26 0.05 294.93);
+  --wallet-to: oklch(0.28 0.06 259.774);
+  --cosmate-rose-tag-bg: oklch(0.3 0.06 356.079);
+  --cosmate-rose-tag-text: oklch(0.82 0.08 356.079);
+  --gradient-shop-page: linear-gradient(
+    180deg,
+    oklch(0.22 0.05 300) 0%,
+    oklch(0.24 0.04 300) 40%,
+    oklch(0.21 0.02 265) 100%
+  );
+  --gradient-chat-mine: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--cosmate-pink) 75%, var(--foreground)) 0%,
+    var(--cosmate-pink) 100%
+  );
+  --gradient-auth-page: linear-gradient(
+    135deg,
+    color-mix(in oklch, var(--primary) 35%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 30%, var(--background)) 100%
+  );
+  --gradient-confirm-btn: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 78%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 72%, var(--background)) 100%
+  );
+  --gradient-confirm-btn-hover: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--primary) 88%, var(--background)) 0%,
+    color-mix(in oklch, var(--cosmate-pink) 82%, var(--background)) 100%
+  );
+}
+
+@layer base {
+  /*
+   * Global UI scale ~80% at browser zoom 100% (instructor / readability feedback).
+   * `zoom` scales px, rem, Ant Design, and fixed arbitrary Tailwind sizes consistently.
+   */
+  html {
+    zoom: 0.8;
+  }
+
+  @supports not (zoom: 0.8) {
+    html {
+      font-size: 80%;
+    }
+  }
+
+  /*
+   * Shadcn-style default border token. Use :where(*) so specificity stays 0 and
+   * Ant Design css-in-js (esp. with StyleProvider hashPriority="high") wins on components.
+   */
+  :where(*) {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    height: 100%;
+  }
+}
+
+/* Custom Scrollbar Styles */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--border) 90%, transparent);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 45%, var(--border));
+}
+
+/* Header notification popover: gap below site header (popover anchors to bell) */
+.cosmate-notif-popover.ant-popover {
+  margin-top: 12px !important;
+}
+
+.cosmate-provider-notif-popover.ant-popover {
+  margin-top: 8px !important;
+}
+
+.cosmate-provider-notif-popover.ant-popover .ant-popover-container,
+.cosmate-provider-notif-popover.ant-popover .ant-popover-inner,
+.cosmate-provider-notif-popover.ant-popover .ant-popover-content,
+.cosmate-provider-notif-popover > div {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+/* Header notification popover: remove Ant Design default white card wrapper */
+.cosmate-notif-popover.ant-popover .ant-popover-container,
+.cosmate-notif-popover.ant-popover .ant-popover-inner,
+.cosmate-notif-popover.ant-popover .ant-popover-content,
+.cosmate-notif-popover > div {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+/* Ant Design Message — use default animations, no custom overrides */
+
+/*
+ * Admin tables: `.anticon { color: inherit }` pulls table cell text color (near-black).
+ * Tooltip clone + css-in-js order can drop inline `style.color`; token classes + !important win.
+ */
+.cosmate-admin-table-actions .cosmate-admin-action-icon-view.anticon {
+  color: var(--cosmate-pink) !important;
+}
+.cosmate-admin-table-actions .cosmate-admin-action-icon-edit.anticon {
+  color: var(--primary) !important;
+}
+
+/* Product card title marquee (used on hover when title is truncated).
+   The inner track contains TWO copies of the text. Each copy ends with
+   a trailing right-padding so translating by -50% positions copy #2
+   exactly where copy #1 was → seamless loop. */
+@keyframes home-title-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* CostumeCard status chip: solid fill from tokens (scoped so utilities/resets cannot leave it transparent). */
+@layer components {
+  .costume-card-media .cosmate-costume-card-status {
+    background-color: var(--cosmate-success);
+    color: var(--cosmate-ink);
+  }
+  .costume-card-media .cosmate-costume-card-status--rented {
+    background-color: var(--cosmate-warning);
+    color: var(--cosmate-ink);
+  }
+
+  /* DashboardLayout: custom collapse control in sider header (no bottom trigger bar). */
+  .cosmate-dashboard-sider .ant-layout-sider-trigger {
+    display: none !important;
+  }
+
+  /*
+   * Dashboard shell: lock page scroll; scroll only inside [data-cosmate-dashboard-scroll].
+   * Sider stays in flex row (not position:fixed) so main column fills remaining height.
+   */
+  html.cosmate-dashboard-active,
+  html.cosmate-dashboard-active body {
+    overflow: hidden;
+    height: 100%;
+  }
+
+  .cosmate-dashboard-root.ant-layout.ant-layout-has-sider {
+    flex-direction: row !important;
+    align-items: stretch !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+  }
+
+  .cosmate-dashboard-root.ant-layout-has-sider > .cosmate-dashboard-main.ant-layout {
+    flex: 1 1 auto !important;
+    width: 0;
+    min-width: 0;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .cosmate-dashboard-main > .ant-layout-content {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .cosmate-dashboard-root.ant-layout-has-sider > .cosmate-dashboard-sider.ant-layout-sider {
+    position: relative !important;
+    align-self: stretch !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    flex-shrink: 0;
+  }
+
+  /* Floating FABs / chat popup — portaled to body, must not affect page flow */
+  #cosmate-floating-actions {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 100;
+    width: max-content;
+    height: max-content;
+    margin: 0;
+    padding: 0;
+    border: none;
+    pointer-events: none;
+  }
+}
+
