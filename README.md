@@ -1,12 +1,16 @@
+# CosMate — Intelligent Cosplay Rental & Service Platform
+
+> **Archived Monorepo Snapshot** — Capstone Project at FPT University (FPT Software Fresher Evaluation: **Passed**).  
+> **My Role:** Full-Stack & AI Developer (AI Multimodal Search & Pose Scoring, Asynchronous AI Pipeline, REST APIs, and Web/Mobile integration).
+
 ## Repository Structure
 
-| Component | Repository |
-|---|---|
-| Backend | [CosMate Backend](https://github.com/phatdvt183465/KLTN_CosMate_Backend.git) |
-| Frontend | [CosMate Frontend](https://github.com/Phan-Duong-Duy-Thien/CosMate.git) |
-| Mobile | [CosMate Mobile](https://github.com/ZuuSaitoh/CosMate-App-Mobile.git) |
+| Component | Directory | Stack |
+| :--- | :--- | :--- |
+| **Backend** | [`./cosmate-backend`](./cosmate-backend) | Java 21, Spring Boot 3, SQL Server, Gemini API |
+| **Web Frontend** | [`./cosmate-frontend`](./cosmate-frontend) | React 19, TypeScript, Vite, Tailwind CSS, Ant Design |
+| **Mobile App** | [`./cosmate-mobile`](./cosmate-mobile) | React Native, Expo Router, STOMP WebSocket |
 
-# CosMate — Intelligent Cosplay Rental & Service Platform
 
 ## Overview
 **CosMate** is a full-stack marketplace platform designed specifically for the cosplay community, connecting cosplayers with costume rental shops and creative service providers (photographers, makeup artists, and event staff). The platform solves key peer-to-peer rental frictions—such as trust deficits, scheduling conflicts, and gear damage—through an automated deposit escrow system, dynamic service booking calendars, and real-time order tracking. In addition, CosMate integrates multimodal generative AI to deliver visual costume search, character pose scoring, and virtual try-ons directly to web and mobile users.
@@ -204,5 +208,5 @@ npx expo start
 
 ## License & Author
 
-- **License**: No formal open-source license is currently specified in this repository. All rights are reserved by the original project contributors.
-- **Author & Maintainer**: **Ta Khac Khoan** ([khoantkse183194@fpt.edu.vn](mailto:khoantkse183194@fpt.edu.vn)) — Capstone Project, FPT University.
+- **License**: All rights reserved by the original project contributors (archived for portfolio showcase).
+- **Maintainer**: **Ta Khac Khoan** — [takhackhoan@gmail.com](mailto:takhackhoan@gmail.com) · [Portfolio](https://takhackhoan-portfolio.vercel.app/)
