@@ -34,6 +34,7 @@ public class AiKnowledgeBase {
     private JsonNode stage1Survey;
     private JsonNode stage2Survey;
     private String wcsRules;
+    private String dynamicPoseRules;
 
     @PostConstruct
     public void loadKnowledgeBase() {
@@ -43,19 +44,24 @@ public class AiKnowledgeBase {
             stage1Survey = loadJsonFromDb("QUIZ_STAGE_1");
             stage2Survey = loadJsonFromDb("QUIZ_STAGE_2");
 
-            wcsRules = systemConfigRepository.findById("WCS_RULES")
-                    .map(config -> config.getConfigValue() == null ? "" : config.getConfigValue())
-                    .orElse("");
+            wcsRules = loadStringFromDb("WCS_RULES");
+            dynamicPoseRules = loadStringFromDb("DYNAMIC_POSE_RULES");
 
-            promptModDemo = loadStringFromDb("PROMPT_MOD_DEMO");
-            promptModCostume = loadStringFromDb("PROMPT_MOD_COSTUME");
+            promptModDemo = loadStringFromDbOrDefault("PROMPT_MOD_DEMO",
+                    "Analyze the input image for cosplay safety. Return JSON {\"status\": \"SAFE\"} or {\"status\": \"UNSAFE\"}.");
+            promptModCostume = loadStringFromDbOrDefault("PROMPT_MOD_COSTUME",
+                    "Analyze the costume image. Return JSON {\"status\": \"SAFE\" | \"UNSAFE_VIOLATION\" | \"UNSAFE_IRRELEVANT\"}.");
             promptTagsMulti = loadStringFromDb("PROMPT_TAGS_MULTI");
             promptTagsSingle = loadStringFromDb("PROMPT_TAGS_SINGLE");
-            promptAnalyzeAnswers = loadStringFromDb("PROMPT_ANALYZE_ANSWERS");
-            promptAnalyzeFeedback = loadStringFromDb("PROMPT_ANALYZE_FEEDBACK");
+            promptAnalyzeAnswers = loadStringFromDbOrDefault("PROMPT_ANALYZE_ANSWERS",
+                    com.cosmate.util.PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\nEvaluate user essays in {answers} and return a JSON array.");
+            promptAnalyzeFeedback = loadStringFromDbOrDefault("PROMPT_ANALYZE_FEEDBACK",
+                    com.cosmate.util.PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\nAnalyze cosplay feedbacks in {feedback} and return JSON {\"valid_feedbacks\": 0, \"supplementary_rules\": \"\"}.");
             promptRecommendation = loadStringFromDb("PROMPT_RECOMMENDATION");
-            promptScorePose = loadStringFromDb("PROMPT_SCORE_POSE");
-            promptAnalyzeReview = loadStringFromDb("PROMPT_ANALYZE_REVIEW");
+            promptScorePose = loadStringFromDbOrDefault("PROMPT_SCORE_POSE",
+                    com.cosmate.util.PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\nScore cosplay pose for {characterName}. {referenceText} Return JSON with wcsCoreScore (0-50), communityDynamicScore (0-50), score (0-100), comment.");
+            promptAnalyzeReview = loadStringFromDbOrDefault("PROMPT_ANALYZE_REVIEW",
+                    com.cosmate.util.PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\nAnalyze review and return JSON with sentiment, is_toxic, censored_comment, is_conflicting.");
 
             log.info("🔥 Đã nạp thành công Knowledge Base (Từ Database) lên RAM!");
         } catch (Exception e) {
@@ -76,6 +82,11 @@ public class AiKnowledgeBase {
         return systemConfigRepository.findById(configKey)
                 .map(config -> config.getConfigValue() != null ? config.getConfigValue() : "")
                 .orElse("");
+    }
+
+    private String loadStringFromDbOrDefault(String configKey, String defaultValue) {
+        String val = loadStringFromDb(configKey);
+        return val.isBlank() ? defaultValue : val;
     }
 
     @Getter

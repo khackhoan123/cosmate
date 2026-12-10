@@ -26,6 +26,7 @@ import com.cosmate.repository.ReviewRepository;
 import com.cosmate.service.AIService;
 import com.cosmate.service.FirebaseStorageService;
 import com.cosmate.service.NotificationService;
+import com.cosmate.util.PromptGuardrailUtil;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -97,6 +98,9 @@ public class AIServiceImpl implements AIService {
     @Autowired
     private AIService selfProxy;
 
+    public static final String DYNAMIC_POSE_RULES_KEY = "DYNAMIC_POSE_RULES";
+    public static final String PENDING_DYNAMIC_POSE_RULES_KEY = "PENDING_DYNAMIC_POSE_RULES";
+
     @Value("${gemini.api.key}")
     private String apiKey;
 
@@ -111,7 +115,7 @@ public class AIServiceImpl implements AIService {
     public List<SearchResponse> searchSimilarCostumes(SearchByImageRequest request) {
         selfProxy.consumeTokens(getCurrentUserIdFromContext(), 15);
         try {
-            String queryText = request.getText() != null ? request.getText().trim() : "";
+            String queryText = PromptGuardrailUtil.sanitize(request.getText(), 500);
             List<MultipartFile> imageFiles = request.getFiles();
             boolean hasImages = imageFiles != null && !imageFiles.isEmpty() && imageFiles.stream().anyMatch(file -> file != null && !file.isEmpty());
             boolean hasText = !queryText.isEmpty();
@@ -431,8 +435,8 @@ public class AIServiceImpl implements AIService {
 
         // Kiểm duyệt nhanh theo tên file demo cho con bò sữa
         for (MultipartFile file : files) {
-            String filename = file.getOriginalFilename();
-            if (filename != null) {
+            String filename = PromptGuardrailUtil.sanitizeFilename(file.getOriginalFilename());
+            if (!filename.isEmpty()) {
                 String lower = filename.toLowerCase();
                 if (lower.contains("bo_sua") || lower.contains("bosua") || lower.contains("bo-sua") || lower.contains("bò sữa") || lower.contains("dairy_cow") || lower.contains("cow")) {
                     log.info("🔥 [Demo Trigger] Phát hiện tên file chứa từ khóa bò sữa: {}", filename);
@@ -446,7 +450,8 @@ public class AIServiceImpl implements AIService {
             ArrayNode partsNode = objectMapper.createArrayNode();
 
             // 1. Lấy prompt từ RAM cache
-            String demoPrompt = aiKnowledgeBase.getPromptModDemo();
+            String demoPrompt = aiKnowledgeBase.getPromptModDemo()
+                    + "\nReturn JSON with field \"status\" set to \"SAFE\" or \"UNSAFE\".";
 
             partsNode.add(buildTextPart(demoPrompt));
 
@@ -457,13 +462,15 @@ public class AIServiceImpl implements AIService {
             }
 
             body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+            attachStructuredOutputConfig(body, buildModerationDemoSchema());
 
             JsonNode response = selfProxy.callGeminiGenerateContent(body, false);
 
-            // 3. Dùng Helper lấy kết quả trả về siêu gọn
+            // 3. Dùng Helper lấy kết quả trả về siêu gọn + enum validation
             String resultText = extractGeminiResponseText(response);
+            String normalizedStatus = parseModerationStatus(resultText, java.util.Set.of("SAFE", "UNSAFE"), "UNSAFE");
 
-            if (resultText.toUpperCase().contains("UNSAFE")) {
+            if ("UNSAFE".equals(normalizedStatus)) {
                 throw new com.cosmate.exception.AppException(com.cosmate.exception.ErrorCode.AI_CONTENT_BLOCKED);
             }
         } catch (Exception e) {
@@ -481,8 +488,8 @@ public class AIServiceImpl implements AIService {
 
         // Kiểm duyệt nhanh theo tên file demo cho con bò sữa
         for (MultipartFile file : files) {
-            String filename = file.getOriginalFilename();
-            if (filename != null) {
+            String filename = PromptGuardrailUtil.sanitizeFilename(file.getOriginalFilename());
+            if (!filename.isEmpty()) {
                 String lower = filename.toLowerCase();
                 if (lower.contains("bo_sua") || lower.contains("bosua") || lower.contains("bo-sua") || lower.contains("bò sữa") || lower.contains("dairy_cow") || lower.contains("cow")) {
                     log.info("🔥 [Demo Trigger] Phát hiện tên file chứa từ khóa bò sữa: {}", filename);
@@ -494,15 +501,17 @@ public class AIServiceImpl implements AIService {
         try {
             ObjectNode body = objectMapper.createObjectNode();
             ArrayNode partsNode = objectMapper.createArrayNode();
-            String promptText = aiKnowledgeBase.getPromptModCostume();
+            String promptText = aiKnowledgeBase.getPromptModCostume()
+                    + "\nReturn JSON with field \"status\" set to \"SAFE\", \"UNSAFE_VIOLATION\", or \"UNSAFE_IRRELEVANT\".";
             partsNode.add(buildTextPart(promptText));
             for (MultipartFile file : files) {
                 ObjectNode imagePart = buildImagePart(file);
                 if (imagePart != null) partsNode.add(imagePart);
             }
             body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+            attachStructuredOutputConfig(body, buildModerationCostumeSchema());
             String result = extractGeminiResponseText(selfProxy.callGeminiGenerateContent(body, false));
-            return result == null ? "UNSAFE_IRRELEVANT" : result.trim().toUpperCase();
+            return parseModerationStatus(result, java.util.Set.of("SAFE", "UNSAFE_VIOLATION", "UNSAFE_IRRELEVANT"), "UNSAFE_IRRELEVANT");
         } catch (Exception e) {
             log.error("Lỗi kiểm duyệt ảnh costume: {}", e.getMessage(), e);
             return "ERROR";
@@ -565,28 +574,39 @@ public class AIServiceImpl implements AIService {
                     + aiKnowledgeBase.getWcsRules() + "\n";
 
             // 2. Tiêu chuẩn bổ sung từ cộng đồng (Công cụ tinh chỉnh - Modifiers)
-            String dynamicRules = systemConfigRepository.findById("DYNAMIC_POSE_RULES")
-                    .map(SystemConfig::getConfigValue).orElse("");
+            String dynamicRules = aiKnowledgeBase.getDynamicPoseRules();
+            if (dynamicRules == null || dynamicRules.isBlank()) {
+                dynamicRules = systemConfigRepository.findById(DYNAMIC_POSE_RULES_KEY)
+                        .map(SystemConfig::getConfigValue).orElse("");
+            }
 
             if (!dynamicRules.isEmpty()) {
                 rules += "TIÊU CHUẨN BỔ SUNG CỘNG ĐỒNG (Điều chỉnh ngữ cảnh - Tối đa 50% trọng số lập luận):\n"
                         + "Lưu ý: Các luật cộng đồng dưới đây đóng vai trò là các yếu tố điều chỉnh (modifiers) để tinh chỉnh điểm số nền tảng dựa trên WCS. "
-                        + "Chúng chỉ được phép ảnh hưởng tối đa 50% vào lập luận tổng thể, KHÔNG ĐƯỢC PHÉP ghi đè hoặc thay thế hoàn toàn khung tiêu chuẩn WCS chính thức.\n"
+                        + "Chúng chỉ được phép ảnh hưởng tối đa 50% (tối đa 50 điểm communityDynamicScore), KHÔNG ĐƯỢC PHÉP ghi đè khung tiêu chuẩn WCS chính thức (wcsCoreScore 0-50).\n"
                         + "Nội dung luật bổ sung:\n" + dynamicRules + "\n";
             }
 
-            // 3. Lấy Prompt từ DB và map các chuỗi thay vì dùng String.format (%s) dễ gây lỗi
+            // 3. Lấy Prompt từ DB và bọc dữ liệu untrusted bằng PromptGuardrailUtil
             String basePrompt = aiKnowledgeBase.getPromptScorePose();
-            
+            String wrappedCharacterName = PromptGuardrailUtil.wrapUntrustedData(
+                    "character_name",
+                    request.getCharacterName() != null ? request.getCharacterName() : "Unknown",
+                    200
+            );
+
             String referenceText = (request.getReferenceImage() != null && !request.getReferenceImage().isEmpty())
                     ? "Tôi có đính kèm 2 bức ảnh. Ảnh thứ hai là ảnh nhân vật gốc (Reference). Hãy chấm điểm dựa trên độ tương đồng về góc độ, tạo dáng và biểu cảm so với ảnh gốc này. "
                     : "Hãy dựa vào cơ sở dữ liệu của bạn về nhân vật này để chấm điểm. ";
 
             String finalPrompt = basePrompt
-                    .replace("{characterName}", request.getCharacterName() != null ? request.getCharacterName() : "Unknown")
+                    .replace("{characterName}", wrappedCharacterName)
                     .replace("{referenceText}", referenceText);
 
-            String promptText = rules + finalPrompt + "\nYêu cầu phần nhận xét (comment) viết cực kỳ ngắn gọn, súc tích, KHÔNG vượt quá 800 ký tự.";
+            String promptText = PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\n"
+                    + rules + finalPrompt
+                    + "\nYêu cầu chấm tách biệt wcsCoreScore (0-50) và communityDynamicScore (0-50), tổng score = wcsCoreScore + communityDynamicScore. "
+                    + "Phần nhận xét (comment) viết cực kỳ ngắn gọn, súc tích, KHÔNG vượt quá 800 ký tự.";
 
             partsNode.add(buildTextPart(promptText));
 
@@ -601,6 +621,7 @@ public class AIServiceImpl implements AIService {
             }
 
             body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+            attachStructuredOutputConfig(body, buildPoseScoringSchema());
 
             JsonNode response = selfProxy.callGeminiGenerateContent(body, true);
             String resultJson = extractGeminiResponseText(response);
@@ -634,21 +655,21 @@ public class AIServiceImpl implements AIService {
             }
 
             // 4. Kiểm tra xem AI có trả về đủ các trường không
-            if (!resultNode.has("score") || !resultNode.has("comment")) {
+            if ((!resultNode.has("score") && !(resultNode.has("wcsCoreScore") && resultNode.has("communityDynamicScore")))
+                    || !resultNode.has("comment")) {
                 throw new RuntimeException("AI không chấm đủ điểm cho bạn. Vui lòng bấm thử lại!");
             }
 
-            int finalScore = resultNode.path("score").asInt();
             String aiComment = resultNode.path("comment").asText();
             if ("NOT_COSPLAY".equalsIgnoreCase(aiComment)) {
                 throw new IllegalArgumentException("Bé Mèo không nhận diện được người hoặc trang phục trong ảnh. Bạn thử ảnh khác nha!");
             }
+            int finalScore = computeClampedPoseScore(resultNode);
 
             // ==========================================
             // PHẦN LƯU FIREBASE VÀ DB GIỮ NGUYÊN
             // ==========================================
-            String originalName = request.getImage().getOriginalFilename();
-            String safeName = originalName == null ? String.valueOf(System.currentTimeMillis()) : originalName.replaceAll("[^a-zA-Z0-9._-]", "_");
+            String safeName = PromptGuardrailUtil.sanitizeFilename(request.getImage().getOriginalFilename());
             String path = String.format("pose_battles/%d_%s", System.currentTimeMillis(), safeName);
             String uploadedImageUrl = firebaseStorageService.uploadFile(request.getImage(), path);
 
@@ -943,9 +964,10 @@ public class AIServiceImpl implements AIService {
             ObjectNode body = objectMapper.createObjectNode();
             ArrayNode partsNode = objectMapper.createArrayNode();
 
-            String promptStr = "Bạn là một chuyên gia về trang phục cosplay. ";
+            String promptStr = PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\nBạn là một chuyên gia về trang phục cosplay. ";
             if (costumeName != null && !costumeName.trim().isEmpty()) {
-                promptStr += "Tên nhân vật/bộ trang phục này là: '" + costumeName + "'. ";
+                promptStr += "Tên nhân vật/bộ trang phục này là:\n"
+                        + PromptGuardrailUtil.wrapUntrustedData("costume_name", costumeName, 200) + "\n";
             }
 
             String personaKey = "PROMPT_PERSONA_SALE";
@@ -1120,20 +1142,22 @@ public class AIServiceImpl implements AIService {
             for (int i = 0; i < requests.size(); i++) {
                 ObjectNode item = objectMapper.createObjectNode();
                 item.put("id", i);
-                item.put("question", requests.get(i).getQuestionContext());
-                item.put("answer", requests.get(i).getUserAnswer());
+                item.put("question", PromptGuardrailUtil.sanitize(requests.get(i).getQuestionContext(), 500));
+                item.put("answer", PromptGuardrailUtil.sanitize(requests.get(i).getUserAnswer(), 1000));
                 inputJsonArray.add(item);
             }
 
             String basePrompt = aiKnowledgeBase.getPromptAnalyzeAnswers();
-            
-            String promptText = basePrompt.replace("{answers}", inputJsonArray.toString());
+            String wrappedAnswers = PromptGuardrailUtil.wrapUntrustedData("quiz_answers", inputJsonArray.toString(), 6000);
+            String promptText = PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\n"
+                    + basePrompt.replace("{answers}", wrappedAnswers);
 
             ObjectNode body = objectMapper.createObjectNode();
             ArrayNode partsNode = objectMapper.createArrayNode();
 
             partsNode.add(buildTextPart(promptText));
             body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+            attachStructuredOutputConfig(body, buildQuizAnswersSchema());
 
             JsonNode response = selfProxy.callGeminiGenerateContent(body, true);
             String resultJson = extractGeminiResponseText(response);
@@ -1433,17 +1457,20 @@ public class AIServiceImpl implements AIService {
             for (Map<String, Object> fb : feedbackDataList) {
                 ObjectNode node = objectMapper.createObjectNode();
                 node.put("userId", (Integer) fb.get("userId"));
-                node.put("feedback", (String) fb.get("feedbackText"));
+                node.put("feedback", PromptGuardrailUtil.sanitize((String) fb.get("feedbackText"), 1000));
                 feedbackArray.add(node);
             }
 
             String basePrompt = aiKnowledgeBase.getPromptAnalyzeFeedback();
-            String promptText = basePrompt.replace("{feedback}", feedbackArray.toString());
+            String wrappedFeedbacks = PromptGuardrailUtil.wrapUntrustedData("pose_feedbacks", feedbackArray.toString(), 8000);
+            String promptText = PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\n"
+                    + basePrompt.replace("{feedback}", wrappedFeedbacks);
 
             ObjectNode body = objectMapper.createObjectNode();
             ArrayNode partsNode = objectMapper.createArrayNode();
             partsNode.add(buildTextPart(promptText));
             body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+            attachStructuredOutputConfig(body, buildFeedbackSynthesisSchema());
 
             JsonNode response = selfProxy.callGeminiGenerateContent(body, true);
             String resultJson = extractGeminiResponseText(response);
@@ -1451,18 +1478,21 @@ public class AIServiceImpl implements AIService {
 
             JsonNode resultNode = objectMapper.readTree(resultJson);
             String supplementaryRules = resultNode.path("supplementary_rules").asText();
+            int validFeedbackCount = resultNode.path("valid_feedbacks").asInt(0);
 
             transactionTemplate.executeWithoutResult(status -> {
                 if (!supplementaryRules.isEmpty()) {
-                    SystemConfig dynamicConfig = systemConfigRepository.findById("DYNAMIC_POSE_RULES")
+                    String metaDesc = String.format("Candidate rules synthesized at %s (%d valid feedbacks) - awaiting Admin approval",
+                            java.time.Instant.now().toString(), validFeedbackCount);
+                    SystemConfig pendingConfig = systemConfigRepository.findById(PENDING_DYNAMIC_POSE_RULES_KEY)
                             .orElse(SystemConfig.builder()
-                                    .configKey("DYNAMIC_POSE_RULES")
-                                    .description("Luật chấm điểm bổ sung tự học từ Pose Feedback")
+                                    .configKey(PENDING_DYNAMIC_POSE_RULES_KEY)
                                     .build());
 
-                    dynamicConfig.setConfigValue(supplementaryRules);
-                    systemConfigRepository.save(dynamicConfig);
-                    log.info("Đã nạp thành công Luật Bổ Sung vào Database!");
+                    pendingConfig.setConfigValue(supplementaryRules);
+                    pendingConfig.setDescription(metaDesc.length() > 255 ? metaDesc.substring(0, 255) : metaDesc);
+                    systemConfigRepository.save(pendingConfig);
+                    log.info("Đã lưu Luật Bổ Sung ứng viên vào {} (chờ Admin phê duyệt HITL)!", PENDING_DYNAMIC_POSE_RULES_KEY);
                 }
 
                 List<Integer> ids = feedbackDataList.stream()
@@ -1490,23 +1520,26 @@ public class AIServiceImpl implements AIService {
 
                 if (originalComment.isEmpty()) return;
 
+                String wrappedComment = PromptGuardrailUtil.wrapUntrustedData("review_comment", originalComment, 2000);
                 String promptText = String.format(
+                    PromptGuardrailUtil.UNTRUSTED_DATA_SECURITY_NOTICE + "\n" +
                     "Bạn là một chuyên gia kiểm duyệt nội dung đánh giá dịch vụ. Hãy phân tích đánh giá sau:\n" +
                     "- Số sao đánh giá (Rating): %d sao\n" +
-                    "- Bình luận gốc: \"%s\"\n\n" +
+                    "- Bình luận gốc:\n%s\n\n" +
                     "Hãy phân tích và trả về cấu trúc JSON duy nhất gồm các trường sau:\n" +
                     "1. \"sentiment\": Chuỗi cảm xúc (chỉ nhận một trong ba giá trị: \"POSITIVE\", \"NEGATIVE\", hoặc \"NEUTRAL\").\n" +
                     "2. \"is_toxic\": boolean (bằng true nếu bình luận mang tính thù ghét, bạo lực, xúc phạm danh dự hoặc thô tục quá đà. Ngược lại là false).\n" +
                     "3. \"censored_comment\": Chuỗi bình luận đã được xử lý che các từ tục tĩu/chửi thề (nếu có) bằng ký tự \"***\". Nếu bình luận sạch sẽ, giữ nguyên bình luận gốc.\n" +
                     "4. \"is_conflicting\": boolean (bằng true nếu số sao chấm mâu thuẫn lớn với cảm xúc bình luận, ví dụ: chấm 1-2 sao nhưng viết khen ngợi tích cực, hoặc chấm 5 sao nhưng viết chê bai thậm tệ. Ngược lại là false).\n\n" +
                     "Yêu cầu định dạng đầu ra phải là một JSON hợp lệ và không chứa các ký tự định dạng markdown như ```json.",
-                    rating, originalComment
+                    rating, wrappedComment
                 );
 
                 ObjectNode body = objectMapper.createObjectNode();
                 ArrayNode partsNode = objectMapper.createArrayNode();
                 partsNode.add(buildTextPart(promptText));
                 body.set("contents", objectMapper.createArrayNode().add(objectMapper.createObjectNode().set("parts", partsNode)));
+                attachStructuredOutputConfig(body, buildReviewAnalysisSchema());
 
                 JsonNode response = selfProxy.callGeminiGenerateContent(body, false);
                 String resultJson = extractGeminiResponseText(response);
@@ -1517,7 +1550,8 @@ public class AIServiceImpl implements AIService {
                     resultJson = resultJson.substring(startIndex, endIndex + 1).trim();
                     JsonNode resultNode = objectMapper.readTree(resultJson);
 
-                    String sentiment = resultNode.path("sentiment").asText("NEUTRAL").toUpperCase();
+                    String rawSentiment = resultNode.path("sentiment").asText("NEUTRAL").toUpperCase();
+                    String sentiment = java.util.Set.of("POSITIVE", "NEGATIVE", "NEUTRAL").contains(rawSentiment) ? rawSentiment : "NEUTRAL";
                     boolean isToxic = resultNode.path("is_toxic").asBoolean(false);
                     String censoredComment = resultNode.path("censored_comment").asText(originalComment);
                     boolean isConflicting = resultNode.path("is_conflicting").asBoolean(false);
@@ -1675,5 +1709,227 @@ public class AIServiceImpl implements AIService {
             log.error("Lỗi trong quá trình xử lý Virtual Try-On với Fal.ai: {}", e.getMessage(), e);
             throw new RuntimeException("Thực hiện Virtual Try-On thất bại: " + e.getMessage());
         }
+    }
+
+    // =========================================================================
+    // STRUCTURED OUTPUTS (responseMimeType + responseSchema) & VALIDATION
+    // =========================================================================
+
+    public void attachStructuredOutputConfig(ObjectNode body, Map<String, Object> responseSchema) {
+        if (body == null || responseSchema == null || responseSchema.isEmpty()) {
+            return;
+        }
+        ObjectNode genConfig = body.has("generationConfig") && body.get("generationConfig").isObject()
+                ? (ObjectNode) body.get("generationConfig")
+                : objectMapper.createObjectNode();
+        genConfig.put("responseMimeType", "application/json");
+        genConfig.set("responseSchema", objectMapper.valueToTree(responseSchema));
+        body.set("generationConfig", genConfig);
+    }
+
+    public Map<String, Object> buildModerationDemoSchema() {
+        return Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "status", Map.of("type", "STRING", "enum", List.of("SAFE", "UNSAFE"))
+                ),
+                "required", List.of("status")
+        );
+    }
+
+    public Map<String, Object> buildModerationCostumeSchema() {
+        return Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "status", Map.of("type", "STRING", "enum", List.of("SAFE", "UNSAFE_VIOLATION", "UNSAFE_IRRELEVANT"))
+                ),
+                "required", List.of("status")
+        );
+    }
+
+    public Map<String, Object> buildPoseScoringSchema() {
+        Map<String, Object> props = new HashMap<>();
+        props.put("wcsCoreScore", Map.of("type", "INTEGER"));
+        props.put("communityDynamicScore", Map.of("type", "INTEGER"));
+        props.put("score", Map.of("type", "INTEGER"));
+        props.put("pose_score", Map.of("type", "INTEGER"));
+        props.put("expression_score", Map.of("type", "INTEGER"));
+        props.put("costume_score", Map.of("type", "INTEGER"));
+        props.put("comment", Map.of("type", "STRING"));
+        return Map.of(
+                "type", "OBJECT",
+                "properties", props,
+                "required", List.of("wcsCoreScore", "communityDynamicScore", "score", "comment")
+        );
+    }
+
+    public Map<String, Object> buildFeedbackSynthesisSchema() {
+        return Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "valid_feedbacks", Map.of("type", "INTEGER"),
+                        "supplementary_rules", Map.of("type", "STRING")
+                ),
+                "required", List.of("valid_feedbacks", "supplementary_rules")
+        );
+    }
+
+    public Map<String, Object> buildQuizAnswersSchema() {
+        Map<String, Object> scoresSchema = Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "E", Map.of("type", "INTEGER"),
+                        "A", Map.of("type", "INTEGER"),
+                        "O", Map.of("type", "INTEGER")
+                ),
+                "required", List.of("E", "A", "O")
+        );
+        Map<String, Object> itemSchema = Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "id", Map.of("type", "INTEGER"),
+                        "isValid", Map.of("type", "BOOLEAN"),
+                        "reason", Map.of("type", "STRING"),
+                        "scores", scoresSchema
+                ),
+                "required", List.of("id", "isValid", "reason")
+        );
+        return Map.of(
+                "type", "ARRAY",
+                "items", itemSchema
+        );
+    }
+
+    public Map<String, Object> buildReviewAnalysisSchema() {
+        return Map.of(
+                "type", "OBJECT",
+                "properties", Map.of(
+                        "sentiment", Map.of("type", "STRING", "enum", List.of("POSITIVE", "NEGATIVE", "NEUTRAL")),
+                        "is_toxic", Map.of("type", "BOOLEAN"),
+                        "censored_comment", Map.of("type", "STRING"),
+                        "is_conflicting", Map.of("type", "BOOLEAN")
+                ),
+                "required", List.of("sentiment", "is_toxic", "censored_comment", "is_conflicting")
+        );
+    }
+
+    /**
+     * Parses moderation status from either structured JSON {"status": "..."} or plain text fallback,
+     * strictly validating against allowed enum values.
+     */
+    public String parseModerationStatus(String rawOutput, java.util.Set<String> allowedStatuses, String defaultStatus) {
+        if (rawOutput == null || rawOutput.isBlank()) {
+            return defaultStatus;
+        }
+        String trimmed = rawOutput.trim();
+        try {
+            int start = trimmed.indexOf('{');
+            int end = trimmed.lastIndexOf('}');
+            if (start >= 0 && end > start) {
+                JsonNode node = objectMapper.readTree(trimmed.substring(start, end + 1));
+                if (node.has("status")) {
+                    String status = node.path("status").asText("").trim().toUpperCase();
+                    if (allowedStatuses.contains(status)) {
+                        return status;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall through to plain-text defensive check
+        }
+        String upper = trimmed.toUpperCase();
+        for (String allowed : allowedStatuses) {
+            if (upper.equals(allowed)) {
+                return allowed;
+            }
+        }
+        for (String allowed : allowedStatuses) {
+            if (allowed.startsWith("UNSAFE") && upper.contains(allowed)) {
+                return allowed;
+            }
+        }
+        if (allowedStatuses.contains("SAFE") && upper.contains("SAFE") && !upper.contains("UNSAFE")) {
+            return "SAFE";
+        }
+        return defaultStatus;
+    }
+
+    /**
+     * Deterministically enforces the 50/50 Controlled RAG weight cap in Java:
+     * wcsCoreScore is clamped to [0, 50] and communityDynamicScore is clamped to [0, 50].
+     */
+    public int computeClampedPoseScore(JsonNode resultNode) {
+        if (resultNode == null) {
+            return 0;
+        }
+        if (resultNode.has("wcsCoreScore") || resultNode.has("communityDynamicScore")) {
+            int clampedWcs = Math.max(0, Math.min(50, resultNode.path("wcsCoreScore").asInt(0)));
+            int clampedCommunity = Math.max(0, Math.min(50, resultNode.path("communityDynamicScore").asInt(0)));
+            return clampedWcs + clampedCommunity;
+        }
+        return Math.max(0, Math.min(100, resultNode.path("score").asInt(0)));
+    }
+
+    // =========================================================================
+    // HITL APPROVAL GATE FOR CONTROLLED RAG POSE RULES
+    // =========================================================================
+
+    @Override
+    public Map<String, Object> getPendingPoseRules() {
+        SystemConfig active = systemConfigRepository.findById(DYNAMIC_POSE_RULES_KEY).orElse(null);
+        SystemConfig pending = systemConfigRepository.findById(PENDING_DYNAMIC_POSE_RULES_KEY).orElse(null);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("activeRules", active != null && active.getConfigValue() != null ? active.getConfigValue() : "");
+        result.put("activeDescription", active != null && active.getDescription() != null ? active.getDescription() : "");
+        result.put("pendingRules", pending != null && pending.getConfigValue() != null ? pending.getConfigValue() : "");
+        result.put("pendingDescription", pending != null && pending.getDescription() != null ? pending.getDescription() : "");
+        result.put("hasPending", pending != null && pending.getConfigValue() != null && !pending.getConfigValue().isBlank());
+        return result;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> approvePendingPoseRules() {
+        SystemConfig pending = systemConfigRepository.findById(PENDING_DYNAMIC_POSE_RULES_KEY).orElse(null);
+        if (pending == null || pending.getConfigValue() == null || pending.getConfigValue().isBlank()) {
+            throw new IllegalStateException("No pending dynamic pose rules to approve.");
+        }
+
+        String approvedValue = pending.getConfigValue();
+        SystemConfig active = systemConfigRepository.findById(DYNAMIC_POSE_RULES_KEY)
+                .orElse(SystemConfig.builder()
+                        .configKey(DYNAMIC_POSE_RULES_KEY)
+                        .build());
+        active.setConfigValue(approvedValue);
+        active.setDescription("Approved via Admin HITL at " + java.time.Instant.now());
+        systemConfigRepository.save(active);
+
+        pending.setConfigValue("");
+        pending.setDescription("Approved and cleared at " + java.time.Instant.now());
+        systemConfigRepository.save(pending);
+
+        aiKnowledgeBase.loadKnowledgeBase();
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "APPROVED");
+        result.put("activeRules", approvedValue);
+        return result;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> rejectPendingPoseRules() {
+        SystemConfig pending = systemConfigRepository.findById(PENDING_DYNAMIC_POSE_RULES_KEY).orElse(null);
+        if (pending != null) {
+            pending.setConfigValue("");
+            pending.setDescription("Rejected via Admin HITL at " + java.time.Instant.now());
+            systemConfigRepository.save(pending);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "REJECTED");
+        result.put("pendingRules", "");
+        return result;
     }
 }

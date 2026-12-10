@@ -78,6 +78,12 @@ public interface AIService {
 
     void consumeTokens(Integer userId, int amount);
 
+    java.util.Map<String, Object> getPendingPoseRules();
+
+    java.util.Map<String, Object> approvePendingPoseRules();
+
+    java.util.Map<String, Object> rejectPendingPoseRules();
+
     java.util.List<Double> callGeminiGetVector(String text);
     com.fasterxml.jackson.databind.JsonNode callGeminiGenerateContent(com.fasterxml.jackson.databind.node.ObjectNode body, boolean isComplexTask);
     String generateVirtualTryOn(Integer costumeId, MultipartFile personImage);
