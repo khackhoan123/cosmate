@@ -19,8 +19,8 @@
 
 ## Highlights
 - **Role-Based Ecosystem**: Custom experiences and workflows for **Cosplayers**, **Providers** (Rental, Photography, Makeup, Event Staff), and **Administrators**.
-- **265 Verified REST Endpoints**: 237 class-declared routes and 28 inherited CRUD/Data I/O endpoints across 43 Spring controllers.
-- **54 JPA Entities**: Relational schema mapped via Hibernate 6 on Microsoft SQL Server.
+- **248 Verified REST Endpoints**: Across **47 Spring controllers**, backed by **8 RBAC roles** (`SUPERADMIN`, `ADMIN`, `COSPLAYER`, `PROVIDER`, `PROVIDER_RENTAL`, `PROVIDER_PHOTOGRAPH`, `PROVIDER_EVENT_STAFF`, `STAFF`).
+- **52 JPA Entities**: Relational schema mapped via Hibernate 6 on Microsoft SQL Server.
 - **Dual Client Apps**: Modern web single-page application and cross-platform mobile client.
 - **Multimodal AI Pipeline**: Dual-vector semantic search, image moderation, automated tagging, pose evaluation, and virtual try-on.
 - **Real-Time Synchronization**: Full-duplex STOMP over WebSocket supporting live chat, push notifications, and cross-device QR login.
@@ -46,7 +46,7 @@
 | **Web Frontend** | **React 19.2**, **Vite 7.2**, **TypeScript 5.9**, **Tailwind CSS 4.1**, Ant Design 6.2, Radix UI, Motion 12 |
 | **Mobile App** | **React Native 0.81**, **Expo SDK 54**, **Expo Router 6**, React Native Reanimated 4, Expo Camera |
 | **Realtime** | **STOMP Protocol**, **SockJS Client** (Web), Native WebSocket (Mobile) |
-| **AI Integrations** | **Google Gemini API** (`gemini-embedding-2-preview`, `gemini-3.1-flash-lite`, `gemini-3.5-flash`), **Fal.ai** (`idm-vton`) |
+| **AI Integrations** | **Google Gemini API** (`gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-embedding-2-preview`, `gemini-embedding-001`), **Fal.ai** (`idm-vton`) |
 | **Third-Party APIs**| **Firebase Storage** (Media assets), **VNPay** & **MoMo** (Payment gateways), **Gmail SMTP** (Email verification) |
 | **Data Processing** | **Apache POI 5.2** (Excel import/export), **OpenCSV 5.12**, **iText7 8.0** (PDF generation), **MapStruct 1.5** |
 | **DevOps / Hosting**| **Docker** (Multi-stage builds), **Docker Compose**, **Nginx Proxy Manager** (Reverse proxy & SSL) |
@@ -72,9 +72,9 @@ Cosmate/
 │       ├── ServiceOrderScheduler.java         # Scheduled worker for order state & escrow lifecycles
 │       ├── base/                              # Core CRUD, AutoSpecBuilder, and Data I/O abstractions
 │       ├── configuration/                     # Security, WebSocket, Firebase, OpenAPI, and CORS setup
-│       ├── controller/                        # 43 REST Controllers (265 endpoints)
+│       ├── controller/                        # 47 REST Controllers (248 endpoints)
 │       ├── dto/                               # Request/Response DTOs and query filters
-│       ├── entity/                            # 54 JPA Domain entities
+│       ├── entity/                            # 52 JPA Domain entities (8 RBAC roles)
 │       ├── repository/                        # Spring Data JPA repositories
 │       ├── security/                          # JWT filter, token utilities, and UserDetails
 │       └── service/                           # Business logic implementations & external AI clients
@@ -92,6 +92,35 @@ Cosmate/
         ├── (provider-tabs)/                   # Rental shop management, inventory, and order tabs
         ├── (screens)/                         # Booking, disputes, wallet, and QR login approval
         └── ai/                                # AI Search, Pose Battle, and Style Quiz screens
+```
+
+---
+
+## AI Engineering Guardrails & Quantitative Verification
+
+### Model Routing (`AiModelRouter.java`)
+| Task Tier | Primary Model | Backup Model (`@Recover`) | Use Cases |
+| :--- | :--- | :--- | :--- |
+| **Reasoning** | `models/gemini-3.8-flash` | `models/gemini-3.6-flash` | Pose Battle scoring, Quiz logic, Feedback synthesis |
+| **Fast** | `models/gemini-3.5-flash-lite` | `models/gemini-3.1-flash-lite` | Image/content moderation, tag extraction, descriptions, review analysis |
+| **Embedding** | `models/gemini-embedding-2-preview` | `models/gemini-embedding-001` | Dual-Vector Hybrid Search (`70/30` visual/text Cosine Similarity) |
+
+### Production Guardrails
+- **XML Input Isolation & Injection Filtering**: `PromptGuardrailUtil` sanitizes all untrusted user inputs (search queries, filenames, character/costume names, quiz essays, pose feedbacks, review comments), strips delimiter breakout tags, neutralizes EN/VI override patterns, and wraps payloads in `<untrusted_user_data>` tags.
+- **Native Structured Outputs**: Gemini `generateContent` payloads enforce `generationConfig.responseMimeType = "application/json"` with explicit `responseSchema` definitions, backed by defensive enum validation and fallback parsing.
+- **Code-Enforced 50/50 Controlled RAG & HITL Gate**: Weekly `@Scheduled` feedback synthesis writes candidate rules to `PENDING_DYNAMIC_POSE_RULES` (never overwriting live `DYNAMIC_POSE_RULES`), gated by Admin-only HITL endpoints (`GET /api/ai/pose-rules/pending`, `POST /api/ai/pose-rules/approve`, `POST /api/ai/pose-rules/reject`). Pose scoring deterministically clamps `wcsCoreScore` (`0–50`) and `communityDynamicScore` (`0–50`) in Java.
+- **Atomic Token Billing**: Race-condition-free AI credit deduction via single conditional SQL `UPDATE` (`UserRepository.deductTokensSafe`).
+
+### Verification Results
+| Suite | Scope | Result | Details |
+| :--- | :--- | :---: | :--- |
+| **Offline Unit Tests** | `PromptGuardrailUtilTest`, `HybridSearchEvalTest`, `ControlledRagHitlTest`, `StructuredOutputSchemaTest`, `PriceCalculatorTest` | **26 / 26 PASS** | JUnit 5 + Mockito (`mvnw.cmd test`) |
+| **Live AI Evals** | `evals/dataset.json` (`models/gemini-3.5-flash-lite`) | **27 / 27 PASS** | **10/10** Prompt Injection block, **8/8** JSON Schema compliance, **9/9** Moderation accuracy — [eval_report.md](./evals/eval_report.md) |
+
+Run the live AI evaluation suite from the repository root:
+```powershell
+$env:GEMINI_API_KEY="your_gemini_api_key_here"
+python evals/run_ai_evals.py
 ```
 
 ---
